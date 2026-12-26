@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title>고사 업무</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="고사 업무">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#0a3d44">
+  <link rel="icon" href="data:,">
+  <style>
+    html, body { margin: 0; height: 100%; background: #0a3d44; }
+    body {
+      box-sizing: border-box;
+      height: 100vh;
+      height: 100dvh;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+    iframe { display: block; width: 100%; height: 100%; border: 0; background: #ffffff; }
+  </style>
+</head>
+<body>
+  <!--
+    구글 계정이 여러 개 로그인된 크롬에서는 앱스 스크립트 주소가 바뀌어 열리지 않는다.
+    credentialless: 구글 로그인 정보 없이 불러와 이 문제를 피한다.
+    대신 안쪽 화면은 새로고침하면 모두 잊으므로, 로그인 표와 보던 화면은 이 페이지가 기억해 준다.
+  -->
+  <script>
+    'use strict'
+    const INSIDE = /^https:\/\/[a-z0-9-]+\.googleusercontent\.com$/
+    const stores = { session: sessionStorage, local: localStorage }
+    const frame = document.createElement('iframe')
+    let inside = null
+
+    const items = (store) =>
+      Object.fromEntries(Object.keys(store).filter((key) => key.startsWith('gosa.')).map((key) => [key, store.getItem(key)]))
+    const address = () => {
+      try { return decodeURIComponent(location.hash.slice(1)) } catch { return '' }
+    }
+    // 우리가 띄운 화면 안에서 온 말만 듣는다.
+    const isOurs = (source) => {
+      for (let at = source; at; at = at.parent) {
+        if (at === frame.contentWindow) return true
+        if (at === at.parent) return false
+      }
+      return false
+    }
+
+    addEventListener('message', ({ origin, source, data }) => {
+      if (!INSIDE.test(origin) || !isOurs(source) || data?.gosa !== 1) return
+      if (data.type === 'hello') {
+        inside = { source, origin }
+        const saved = { session: {}, local: {} }
+        for (const name of ['session', 'local']) try { saved[name] = items(stores[name]) } catch {}
+        source.postMessage({ gosa: 1, type: 'start', address: address(), ...saved }, origin)
+      } else if (data.type === 'keep') {
+        const { store, key, value } = data
+        if (!Object.hasOwn(stores, store) || typeof key !== 'string' || !key.startsWith('gosa.')) return
+        try {
+          if (typeof value === 'string') stores[store].setItem(key, value)
+          else stores[store].removeItem(key)
+        } catch {}
+      } else if (data.type === 'address' && typeof data.address === 'string') {
+        history[data.how === 'push' ? 'pushState' : 'replaceState'](null, '', '#' + data.address)
+      }
+    })
+    const tell = () => inside?.source.postMessage({ gosa: 1, type: 'address', address: address() }, inside.origin)
+    addEventListener('popstate', tell)
+    addEventListener('hashchange', tell)
+
+    frame.title = '고사 업무'
+    frame.credentialless = true
+    frame.src = 'https://script.google.com/macros/s/AKfycbwYHefRjcyNXaY8cAUgD29L0JyWOyNZHimW7sqqnjixMWxj4InJx-Ulty5xVtrdWalQ/exec'
+    document.body.append(frame)
+  </script>
+  <noscript>이 화면을 보려면 브라우저의 자바스크립트를 켜 주세요.</noscript>
+</body>
+</html>
